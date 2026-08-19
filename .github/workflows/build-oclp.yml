@@ -5,12 +5,12 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15-intel
 
     steps:
       - name: Download OCLP 2.4.1
         run: |
-          curl -L \
+          curl -fL \
             -o /tmp/OpenCore-Patcher.pkg \
             https://github.com/dortania/OpenCore-Legacy-Patcher/releases/download/2.4.1/OpenCore-Patcher.pkg
 
@@ -20,39 +20,55 @@ jobs:
             -pkg /tmp/OpenCore-Patcher.pkg \
             -target /
 
+      - name: Find OCLP binary
+        run: |
+          PATCHER="$(find "/Library/Application Support" /Applications \
+            -path "*/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
+            -type f -print -quit 2>/dev/null)"
+
+          echo "Found: $PATCHER"
+
+          if [ -z "$PATCHER" ]; then
+            echo "OCLP binary not found"
+            exit 1
+          fi
+
+          echo "PATCHER=$PATCHER" >> "$GITHUB_ENV"
+
       - name: Show OCLP help
         run: |
-          "/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
-            --help || true
+          "$PATCHER" --help
 
-      - name: Build OpenCore for MacBookPro16,1
+      - name: Build for MacBookPro16,1
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/output"
-          cd "$GITHUB_WORKSPACE/output"
+          mkdir -p "$GITHUB_WORKSPACE/work"
+          cd "$GITHUB_WORKSPACE/work"
 
-          "/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
+          "$PATCHER" \
             --build \
             --model MacBookPro16,1 \
             --support_all \
             --verbose
 
-      - name: Find build output
+      - name: Find generated EFI
         run: |
-          echo "Searching for OpenCore-Build..."
-          find /private/var/folders "$GITHUB_WORKSPACE" \
-            -type d -name OpenCore-Build \
-            -print 2>/dev/null || true
-
-      - name: Collect EFI
-        run: |
-          BUILD_DIR="$(find /private/var/folders "$GITHUB_WORKSPACE" \
-            -type d -path '*/Build-Folder/OpenCore-Build' \
+          BUILD_DIR="$(find \
+            "$GITHUB_WORKSPACE" \
+            /private/var/folders \
+            -type d \
+            -path "*/Build-Folder/OpenCore-Build" \
             -print -quit 2>/dev/null)"
 
           echo "BUILD_DIR=$BUILD_DIR"
 
           if [ -z "$BUILD_DIR" ]; then
-            echo "OpenCore build folder not found"
+            echo "OpenCore-Build not found"
+            exit 1
+          fi
+
+          if [ ! -d "$BUILD_DIR/EFI" ]; then
+            echo "EFI directory not found"
+            find "$BUILD_DIR" -maxdepth 3 -print
             exit 1
           fi
 
