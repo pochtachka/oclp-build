@@ -1,0 +1,66 @@
+name: Build OCLP for A2141
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Download OCLP 2.4.1
+        run: |
+          curl -L \
+            -o /tmp/OpenCore-Patcher.pkg \
+            https://github.com/dortania/OpenCore-Legacy-Patcher/releases/download/2.4.1/OpenCore-Patcher.pkg
+
+      - name: Install OCLP
+        run: |
+          sudo installer \
+            -pkg /tmp/OpenCore-Patcher.pkg \
+            -target /
+
+      - name: Show OCLP help
+        run: |
+          "/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
+            --help || true
+
+      - name: Build OpenCore for MacBookPro16,1
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/output"
+          cd "$GITHUB_WORKSPACE/output"
+
+          "/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
+            --build \
+            --model MacBookPro16,1 \
+            --support_all \
+            --verbose
+
+      - name: Find build output
+        run: |
+          echo "Searching for OpenCore-Build..."
+          find /private/var/folders "$GITHUB_WORKSPACE" \
+            -type d -name OpenCore-Build \
+            -print 2>/dev/null || true
+
+      - name: Collect EFI
+        run: |
+          BUILD_DIR="$(find /private/var/folders "$GITHUB_WORKSPACE" \
+            -type d -path '*/Build-Folder/OpenCore-Build' \
+            -print -quit 2>/dev/null)"
+
+          echo "BUILD_DIR=$BUILD_DIR"
+
+          if [ -z "$BUILD_DIR" ]; then
+            echo "OpenCore build folder not found"
+            exit 1
+          fi
+
+          mkdir -p "$GITHUB_WORKSPACE/artifact"
+          cp -R "$BUILD_DIR/EFI" "$GITHUB_WORKSPACE/artifact/EFI"
+
+      - name: Upload EFI
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCLP-2.4.1-MacBookPro16-1
+          path: artifact/EFI
