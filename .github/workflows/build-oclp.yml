@@ -8,80 +8,67 @@ jobs:
     runs-on: macos-15-intel
 
     steps:
-      - name: Download OCLP 2.4.1
+      - name: Checkout OCLP 2.4.1
+        uses: actions/checkout@v4
+        with:
+          repository: dortania/OpenCore-Legacy-Patcher
+          ref: "2.4.1"
+          path: oclp
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        working-directory: oclp
         run: |
-          curl -fL \
-            -o /tmp/OpenCore-Patcher.pkg \
-            https://github.com/dortania/OpenCore-Legacy-Patcher/releases/download/2.4.1/OpenCore-Patcher.pkg
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
 
-      - name: Install OCLP
+      - name: Build OpenCore for MacBookPro16,1
+        working-directory: oclp
         run: |
-          sudo installer \
-            -pkg /tmp/OpenCore-Patcher.pkg \
-            -target /
-      - name: Find OCLP binary
-        run: |
-          PATCHER="/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher"
-
-          echo "Checking: $PATCHER"
-          ls -la "/Library/Application Support/Dortania" || true
-
-          if [ ! -x "$PATCHER" ]; then
-            echo "Primary path not found, checking Applications..."
-            PATCHER="/Applications/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher"
-          fi
-
-          if [ ! -x "$PATCHER" ]; then
-            echo "OCLP binary not found"
-            echo "Installed OCLP-related files:"
-            sudo find /Library /Applications -name "OpenCore-Patcher" -type f -print 2>/dev/null || true
-            exit 1
-          fi
-
-          echo "Found OCLP: $PATCHER"
-          echo "PATCHER=$PATCHER" >> "$GITHUB_ENV"
-      - name: Show OCLP help
-        run: |
-          "$PATCHER" --help
-
-      - name: Build for MacBookPro16,1
-        run: |
-          mkdir -p "$GITHUB_WORKSPACE/work"
-          cd "$GITHUB_WORKSPACE/work"
-
-          "$PATCHER" \
+          python3 OpenCore-Patcher-GUI.command \
             --build \
             --model MacBookPro16,1 \
             --support_all \
             --verbose
 
-      - name: Find generated EFI
+      - name: Locate generated EFI
         run: |
-          BUILD_DIR="$(find \
-            "$GITHUB_WORKSPACE" \
-            /private/var/folders \
+          echo "Searching build output..."
+
+          find "$GITHUB_WORKSPACE/oclp" \
+            -maxdepth 6 \
             -type d \
-            -path "*/Build-Folder/OpenCore-Build" \
-            -print -quit 2>/dev/null)"
+            -print
 
-          echo "BUILD_DIR=$BUILD_DIR"
+          EFI_DIR="$(find "$GITHUB_WORKSPACE/oclp" \
+            -type d \
+            -path "*/Build-Folder/OpenCore-Build/EFI" \
+            -print -quit)"
 
-          if [ -z "$BUILD_DIR" ]; then
-            echo "OpenCore-Build not found"
+          echo "EFI_DIR=$EFI_DIR"
+
+          if [ -z "$EFI_DIR" ]; then
+            echo "ERROR: generated EFI was not found"
             exit 1
           fi
 
-          if [ ! -d "$BUILD_DIR/EFI" ]; then
-            echo "EFI directory not found"
-            find "$BUILD_DIR" -maxdepth 3 -print
-            exit 1
-          fi
+          test -f "$EFI_DIR/BOOT/BOOTx64.efi"
+          test -f "$EFI_DIR/OC/OpenCore.efi"
+          test -f "$EFI_DIR/OC/config.plist"
 
           mkdir -p "$GITHUB_WORKSPACE/artifact"
-          cp -R "$BUILD_DIR/EFI" "$GITHUB_WORKSPACE/artifact/EFI"
+          cp -R "$EFI_DIR" "$GITHUB_WORKSPACE/artifact/EFI"
 
-      - name: Upload EFI
+          echo "Collected EFI:"
+          find "$GITHUB_WORKSPACE/artifact/EFI" -maxdepth 3 -type f -print
+
+      - name: Upload OCLP EFI
         uses: actions/upload-artifact@v4
         with:
           name: OCLP-2.4.1-MacBookPro16-1
           path: artifact/EFI
+          if-no-files-found: error
