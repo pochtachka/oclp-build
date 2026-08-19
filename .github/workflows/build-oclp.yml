@@ -19,22 +19,27 @@ jobs:
           sudo installer \
             -pkg /tmp/OpenCore-Patcher.pkg \
             -target /
-
       - name: Find OCLP binary
         run: |
-          PATCHER="$(find "/Library/Application Support" /Applications \
-            -path "*/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher" \
-            -type f -print -quit 2>/dev/null)"
+          PATCHER="/Library/Application Support/Dortania/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher"
 
-          echo "Found: $PATCHER"
+          echo "Checking: $PATCHER"
+          ls -la "/Library/Application Support/Dortania" || true
 
-          if [ -z "$PATCHER" ]; then
+          if [ ! -x "$PATCHER" ]; then
+            echo "Primary path not found, checking Applications..."
+            PATCHER="/Applications/OpenCore-Patcher.app/Contents/MacOS/OpenCore-Patcher"
+          fi
+
+          if [ ! -x "$PATCHER" ]; then
             echo "OCLP binary not found"
+            echo "Installed OCLP-related files:"
+            sudo find /Library /Applications -name "OpenCore-Patcher" -type f -print 2>/dev/null || true
             exit 1
           fi
 
+          echo "Found OCLP: $PATCHER"
           echo "PATCHER=$PATCHER" >> "$GITHUB_ENV"
-
       - name: Show OCLP help
         run: |
           "$PATCHER" --help
