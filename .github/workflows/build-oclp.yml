@@ -35,36 +35,36 @@ jobs:
             --support_all \
             --verbose
 
-      - name: Locate generated EFI
+            - name: Collect complete OCLP build
         run: |
-          echo "Searching build output..."
+          BUILD_DIR="$GITHUB_WORKSPACE/oclp/Build-Folder/OpenCore-Build"
 
-          find "$GITHUB_WORKSPACE/oclp" \
-            -maxdepth 6 \
-            -type d \
-            -print
+          echo "BUILD_DIR=$BUILD_DIR"
 
-          EFI_DIR="$(find "$GITHUB_WORKSPACE/oclp" \
-            -type d \
-            -path "*/Build-Folder/OpenCore-Build/EFI" \
-            -print -quit)"
-
-          echo "EFI_DIR=$EFI_DIR"
-
-          if [ -z "$EFI_DIR" ]; then
-            echo "ERROR: generated EFI was not found"
+          if [ ! -d "$BUILD_DIR" ]; then
+            echo "ERROR: OpenCore-Build not found"
             exit 1
           fi
 
-          test -f "$EFI_DIR/BOOT/BOOTx64.efi"
-          test -f "$EFI_DIR/OC/OpenCore.efi"
-          test -f "$EFI_DIR/OC/config.plist"
+          echo "=== OpenCore-Build contents ==="
+          find "$BUILD_DIR" -maxdepth 5 -type f -print
+
+          test -f "$BUILD_DIR/EFI/OC/OpenCore.efi"
+          test -f "$BUILD_DIR/EFI/OC/config.plist"
+
+          echo "=== CoreServices ==="
+          find "$BUILD_DIR/System/Library/CoreServices" \
+            -maxdepth 2 -type f -print || true
 
           mkdir -p "$GITHUB_WORKSPACE/artifact"
-          cp -R "$EFI_DIR" "$GITHUB_WORKSPACE/artifact/EFI"
+          cp -R "$BUILD_DIR" "$GITHUB_WORKSPACE/artifact/OpenCore-Build"
 
-          echo "Collected EFI:"
-          find "$GITHUB_WORKSPACE/artifact/EFI" -maxdepth 3 -type f -print
+      - name: Upload complete OCLP build
+        uses: actions/upload-artifact@v4
+        with:
+          name: OCLP-2.4.1-MacBookPro16-1
+          path: artifact/OpenCore-Build
+          if-no-files-found: error
 
       - name: Upload OCLP EFI
         uses: actions/upload-artifact@v4
