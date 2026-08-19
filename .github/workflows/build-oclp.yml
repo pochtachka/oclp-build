@@ -35,7 +35,7 @@ jobs:
             --support_all \
             --verbose
 
-            - name: Collect complete OCLP build
+      - name: Collect complete OCLP build
         run: |
           BUILD_DIR="$GITHUB_WORKSPACE/oclp/Build-Folder/OpenCore-Build"
 
@@ -64,11 +64,4 @@ jobs:
         with:
           name: OCLP-2.4.1-MacBookPro16-1
           path: artifact/OpenCore-Build
-          if-no-files-found: error
-
-      - name: Upload OCLP EFI
-        uses: actions/upload-artifact@v4
-        with:
-          name: OCLP-2.4.1-MacBookPro16-1
-          path: artifact/EFI
           if-no-files-found: error
